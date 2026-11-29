@@ -9,6 +9,8 @@ export type BoothPhoto = {
   frame: string;
   takenAt: number;
   dataUrl: string;
+  /** Its upload for the QR code, while that lasts. */
+  share?: { id: string; expiresAt: number };
 };
 
 const KEY = "kotek:photobooth:v1";
@@ -80,6 +82,14 @@ export function addPhoto(photo: BoothPhoto): number {
     }
   }
   return -1;
+}
+
+export function updatePhoto(id: string, patch: Partial<BoothPhoto>) {
+  try {
+    write(getPhotos().map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  } catch {
+    // A few bytes more than before; if even that fails, the QR still shows.
+  }
 }
 
 export function removePhoto(id: string) {

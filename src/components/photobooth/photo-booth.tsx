@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
+import { PhotoQr } from "@/components/photobooth/photo-qr";
 import { buttonVariants } from "@/components/ui/button";
 import { photoboothCopy as copy } from "@/content/photobooth";
 import {
@@ -511,16 +512,19 @@ export function PhotoBooth() {
         onClick={(event) => {
           if (event.target === viewer.current) viewer.current?.close();
         }}
-        className="pop-dialog m-auto max-h-[calc(100dvh-2rem)] w-[min(40rem,calc(100vw-2rem))] overscroll-contain rounded-[1.75rem] bg-surface p-4 text-body backdrop:bg-ireng/70 sm:p-6"
+        className="pop-dialog m-auto max-h-[calc(100dvh-2rem)] w-[min(52rem,calc(100vw-2rem))] overscroll-contain rounded-[1.75rem] bg-surface p-4 text-body backdrop:bg-ireng/70 sm:p-6"
       >
         {viewing ? (
           <div className="flex flex-col gap-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={viewing.dataUrl}
-              alt="Your photo in its Kotek frame"
-              className="mx-auto max-h-[calc(100dvh-12rem)] w-auto max-w-full rounded-xl"
-            />
+            <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={viewing.dataUrl}
+                alt="Your photo in its Kotek frame"
+                className="max-h-[calc(100dvh-12rem)] w-auto max-w-full min-w-0 rounded-xl"
+              />
+              <PhotoQr key={viewing.id} photo={viewing} />
+            </div>
             <div className="flex flex-wrap justify-center gap-2.5">
               {shareable ? (
                 <button
