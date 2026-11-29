@@ -8,7 +8,12 @@ export type BoothPhoto = {
   id: string;
   frame: string;
   takenAt: number;
+  /** The picture; for a boomerang, its poster frame. */
   dataUrl: string;
+  /** A boomerang's video lives in IndexedDB under this photo's id. */
+  kind?: "photo" | "boomerang";
+  /** The boomerang's video type: video/mp4, or video/webm where MP4 can't be made. */
+  mime?: string;
   /** Its upload for the QR code, while that lasts. */
   share?: { id: string; expiresAt: number };
 };

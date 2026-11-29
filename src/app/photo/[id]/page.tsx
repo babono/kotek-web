@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { connection } from "next/server";
-import { SavePhoto } from "@/components/photobooth/save-photo";
+import { SharedPhoto } from "@/components/photobooth/save-photo";
 import { AppStoreButton } from "@/components/ui/app-store-button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
@@ -41,21 +41,17 @@ export default async function SharedPhotoPage({ params }: { params: Promise<{ id
       <Container className="flex max-w-xl flex-col items-center gap-5 text-center">
         <div className="flex flex-col items-center gap-1.5">
           <Eyebrow>Kotek photobooth</Eyebrow>
-          <h1 className="text-5xl leading-[0.9] text-balance sm:text-6xl">Your photo</h1>
+          <h1 className="text-5xl leading-[0.9] text-balance sm:text-6xl">
+            {found.video ? "Your boomerang" : "Your photo"}
+          </h1>
         </div>
 
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={`/api/photobooth/${id}`}
-          alt="Your photo in its Kotek frame"
-          className="max-h-[62svh] w-auto max-w-full rounded-xl shadow-[0_6px_0_var(--garis)]"
-        />
-
-        <SavePhoto id={id} />
+        <SharedPhoto id={id} ext={found.ext} />
 
         <p className="text-sm text-muted-foreground text-pretty">
-          This link stops working in {minutes} {minutes === 1 ? "minute" : "minutes"}, and the
-          photo is deleted. On iPhone you can also press and hold the photo, then tap Save to Photos.
+          This link stops working in {minutes} {minutes === 1 ? "minute" : "minutes"}, and the{" "}
+          {found.video ? "video" : "photo"} is deleted.
+          {found.video ? null : " On iPhone you can also press and hold the photo, then tap Save to Photos."}
         </p>
       </Container>
     </section>

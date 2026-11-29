@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { PhotoQr } from "@/components/photobooth/photo-qr";
+import { boomerangType, captureFrames, encodeBoomerang, extFor } from "@/lib/photobooth/boomerang";
+import { getClip, pruneClips, putClip } from "@/lib/photobooth/clips";
 import { buttonVariants } from "@/components/ui/button";
 import { photoboothCopy as copy } from "@/content/photobooth";
 import {
@@ -32,6 +34,10 @@ import { cn } from "@/lib/utils";
 const PREVIEW_SCALE = 0.6;
 const COUNT_FROM = 3;
 const JPEG_QUALITY = 0.85;
+/** Boomerangs are recorded at two thirds of the saved picture's size. */
+const BOOMERANG_SCALE = 2 / 3;
+
+type Mode = "photo" | "boomerang";
 
 type Camera = "off" | "starting" | "on" | "denied" | "missing";
 type Facing = "user" | "environment";
@@ -53,21 +59,34 @@ function canShareFiles() {
 function fileName(photo: BoothPhoto) {
   const at = new Date(photo.takenAt);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `kotek-photobooth-${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}.jpg`;
+  const ext = photo.kind === "boomerang" && photo.mime ? extFor(photo.mime) : "jpg";
+  return `kotek-photobooth-${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}.${ext}`;
 }
 
-function download(photo: BoothPhoto) {
+/** The file itself: the JPEG, or the boomerang's video from IndexedDB. */
+async function fileOf(photo: BoothPhoto) {
+  if (photo.kind === "boomerang") {
+    const clip = await getClip(photo.id);
+    if (clip) return new File([clip], fileName(photo), { type: clip.type || "video/mp4" });
+  }
+  const blob = await (await fetch(photo.dataUrl)).blob();
+  return new File([blob], fileName(photo), { type: "image/jpeg" });
+}
+
+async function download(photo: BoothPhoto) {
+  const file = await fileOf(photo);
+  const url = URL.createObjectURL(file);
   const a = document.createElement("a");
-  a.href = photo.dataUrl;
-  a.download = fileName(photo);
+  a.href = url;
+  a.download = file.name;
   document.body.append(a);
   a.click();
   a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 async function send(photo: BoothPhoto) {
-  const blob = await (await fetch(photo.dataUrl)).blob();
-  const file = new File([blob], fileName(photo), { type: "image/jpeg" });
+  const file = await fileOf(photo);
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], text: copy.shareText });
@@ -101,6 +120,10 @@ export function PhotoBooth() {
   const [line, setLine] = useState(kipliLines[0]);
   const [notice, setNotice] = useState<string | null>(null);
   const [viewing, setViewing] = useState<BoothPhoto | null>(null);
+  const [mode, setMode] = useState<Mode>("photo");
+  const [moving, setMoving] = useState(false);
+  const [making, setMaking] = useState(false);
+  const recordable = useSyncExternalStore(noSubscribe, () => boomerangType() !== null, () => true);
 
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -142,6 +165,11 @@ export function PhotoBooth() {
       stream.current?.getTracks().forEach((t) => t.stop());
     };
   }, []);
+
+  // Videos whose photo has gone (removed, reset, or made room for) go too.
+  useEffect(() => {
+    pruneClips(photos.filter((p) => p.kind === "boomerang").map((p) => p.id));
+  }, [photos]);
 
   /** What fills the slot being shot: the camera, or the chosen picture. */
   const liveSource = (): Source | null => {
@@ -249,7 +277,82 @@ export function PhotoBooth() {
     viewer.current?.showModal();
   }
 
+  /** Why a boomerang can't be taken right now, if it can't. */
+  const boomerangBlock =
+    frame.slots.length > 1
+      ? copy.boomerangStrip
+      : !recordable
+        ? copy.boomerangUnsupported
+        : picture
+          ? copy.boomerangPicture
+          : null;
+  const boomerang = mode === "boomerang" && !boomerangBlock;
+
+  async function shootBoomerang() {
+    const mime = boomerangType();
+    if (!kit || busy || !liveSource() || !mime) return;
+    setBusy(true);
+    setNotice(null);
+    const f = frame;
+    const lineNow = line;
+    for (let n = COUNT_FROM; n > 0; n--) {
+      setCount(n);
+      await sleep(800);
+      if (!alive.current) return;
+    }
+    setCount(null);
+    setMoving(true);
+
+    const scale = BOOMERANG_SCALE;
+    // H.264 wants even sides.
+    const w = Math.round((f.width * scale) / 2) * 2;
+    const h = Math.round((f.height * scale) / 2) * 2;
+    const date = formatDate(new Date());
+    try {
+      const shots = await captureFrames(w, h, (ctx) => {
+        ctx.setTransform(w / f.width, 0, 0, h / f.height, 0, 0);
+        f.draw({ ctx, art: kit.art, fonts: kit.fonts, sources: [liveSource()], line: lineNow, date });
+      });
+      setMoving(false);
+      setMaking(true);
+
+      // The poster: the middle of the move, for the gallery and the QR page.
+      const posterCanvas = document.createElement("canvas");
+      posterCanvas.width = w;
+      posterCanvas.height = h;
+      posterCanvas.getContext("2d")!.drawImage(shots[Math.floor(shots.length / 2)], 0, 0);
+      const poster = posterCanvas.toDataURL("image/jpeg", JPEG_QUALITY);
+
+      const video = await encodeBoomerang(shots, mime);
+      shots.forEach((b) => b.close());
+      if (!alive.current) return;
+      if (!video.size) throw new Error("empty");
+
+      const photo: BoothPhoto = {
+        id: crypto.randomUUID(),
+        frame: f.id,
+        takenAt: Date.now(),
+        dataUrl: poster,
+        kind: "boomerang",
+        mime: video.type,
+      };
+      await putClip(photo.id, video);
+      const dropped = addPhoto(photo);
+      if (dropped < 0) setNotice(copy.tooBig);
+      else if (dropped > 0) setNotice(copy.full);
+      open(photo);
+      setLine(pickLine());
+    } catch {
+      setNotice(copy.boomerangFailed);
+    } finally {
+      setMoving(false);
+      setMaking(false);
+      setBusy(false);
+    }
+  }
+
   async function shoot() {
+    if (boomerang) return shootBoomerang();
     if (!kit || busy || !liveSource()) return;
     setBusy(true);
     setNotice(null);
@@ -318,6 +421,25 @@ export function PhotoBooth() {
                 className="booth-count pointer-events-none absolute inset-0 flex items-center justify-center font-display text-[9rem] leading-none text-surface [text-shadow:0_4px_0_var(--ireng),0_0_40px_rgba(30,36,53,0.5)]"
               >
                 {count}
+              </span>
+            ) : null}
+            {moving ? (
+              <span
+                aria-live="assertive"
+                className="pointer-events-none absolute inset-x-0 top-4 flex justify-center"
+              >
+                <span className="flex items-center gap-2 rounded-full bg-ireng/80 px-4 py-2 text-lg font-bold text-putih">
+                  <span className="size-3 animate-pulse rounded-full bg-merah" />
+                  {copy.moving}
+                </span>
+              </span>
+            ) : null}
+            {making ? (
+              <span
+                aria-live="polite"
+                className="absolute inset-0 flex items-center justify-center rounded-xl bg-ireng/45 text-lg font-bold text-putih"
+              >
+                {copy.making}
               </span>
             ) : null}
             {flash ? (
@@ -390,13 +512,45 @@ export function PhotoBooth() {
           </fieldset>
 
           <div className="flex flex-col gap-3">
+            <div role="radiogroup" aria-label={copy.modeLabel} className="grid grid-cols-2 gap-2">
+              {(["photo", "boomerang"] as const).map((m) => {
+                const on = (m === "boomerang") === boomerang;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    disabled={busy || (m === "boomerang" && boomerangBlock !== null)}
+                    onClick={() => setMode(m)}
+                    className={cn(
+                      buttonVariants({ variant: on ? "selected" : "secondary", size: "regular" }),
+                      "cursor-pointer disabled:cursor-default",
+                    )}
+                  >
+                    {m === "photo" ? copy.modePhoto : copy.modeBoomerang}
+                  </button>
+                );
+              })}
+            </div>
+            {mode === "boomerang" && boomerangBlock ? (
+              <p className="text-sm text-muted-foreground">{boomerangBlock}</p>
+            ) : null}
             <button
               type="button"
               disabled={!ready || busy}
               onClick={shoot}
               className={cn(buttonVariants({ size: "large" }), "w-full cursor-pointer disabled:cursor-default")}
             >
-              {busy ? copy.shooting : frame.slots.length > 1 ? copy.shootStrip : copy.shoot}
+              {making
+                ? copy.making
+                : busy
+                  ? copy.shooting
+                  : frame.slots.length > 1
+                    ? copy.shootStrip
+                    : boomerang
+                      ? copy.shootBoomerang
+                      : copy.shoot}
             </button>
             <div className="flex flex-wrap gap-2">
               {camera === "on" && cameraCount > 1 ? (
@@ -487,11 +641,16 @@ export function PhotoBooth() {
                 <button
                   type="button"
                   onClick={() => open(p)}
-                  aria-label={`Open the photo from ${new Date(p.takenAt).toLocaleString()}`}
-                  className="tactile flex aspect-[4/5] w-full cursor-pointer items-center justify-center overflow-hidden rounded-card border-[1.5px] border-garis bg-krem p-2 [--base:var(--garis)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  aria-label={`Open the ${p.kind === "boomerang" ? "boomerang" : "photo"} from ${new Date(p.takenAt).toLocaleString()}`}
+                  className="tactile relative flex aspect-[4/5] w-full cursor-pointer items-center justify-center overflow-hidden rounded-card border-[1.5px] border-garis bg-krem p-2 [--base:var(--garis)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p.dataUrl} alt="" className="max-h-full max-w-full rounded-md object-contain" />
+                  {p.kind === "boomerang" ? (
+                    <span className="absolute top-3 left-3 rounded-full bg-ireng/80 px-2.5 py-1 text-xs font-bold text-putih">
+                      {copy.modeBoomerang}
+                    </span>
+                  ) : null}
                 </button>
               </li>
             ))}
@@ -517,12 +676,16 @@ export function PhotoBooth() {
         {viewing ? (
           <div className="flex flex-col gap-4">
             <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:justify-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={viewing.dataUrl}
-                alt="Your photo in its Kotek frame"
-                className="max-h-[calc(100dvh-12rem)] w-auto max-w-full min-w-0 rounded-xl"
-              />
+              {viewing.kind === "boomerang" ? (
+                <Clip key={`clip-${viewing.id}`} photo={viewing} className="max-h-[calc(100dvh-12rem)] w-auto max-w-full min-w-0 rounded-xl" />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={viewing.dataUrl}
+                  alt="Your photo in its Kotek frame"
+                  className="max-h-[calc(100dvh-12rem)] w-auto max-w-full min-w-0 rounded-xl"
+                />
+              )}
               <PhotoQr key={viewing.id} photo={viewing} />
             </div>
             <div className="flex flex-wrap justify-center gap-2.5">
@@ -601,5 +764,35 @@ export function PhotoBooth() {
         </div>
       </dialog>
     </div>
+  );
+}
+
+/** A boomerang from IndexedDB, looping; its poster shows until it loads. */
+function Clip({ photo, className }: { photo: BoothPhoto; className?: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let made: string | null = null;
+    let cancelled = false;
+    getClip(photo.id).then((clip) => {
+      if (cancelled || !clip) return;
+      made = URL.createObjectURL(clip);
+      setUrl(made);
+    });
+    return () => {
+      cancelled = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [photo.id]);
+  return (
+    <video
+      src={url ?? undefined}
+      poster={photo.dataUrl}
+      autoPlay
+      loop
+      muted
+      playsInline
+      aria-label="Your boomerang in its Kotek frame"
+      className={className}
+    />
   );
 }

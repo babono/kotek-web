@@ -3,18 +3,21 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { buttonVariants } from "@/components/ui/button";
+import { getClip } from "@/lib/photobooth/clips";
 import { updatePhoto, type BoothPhoto } from "@/lib/photobooth/store";
 import { cn } from "@/lib/utils";
 
 type Share = NonNullable<BoothPhoto["share"]>;
 type Status = "uploading" | "ready" | "expired" | "error" | "off";
 
-/** Uploads a booth photo for an hour; the share is kept with the photo. */
+/** Uploads a booth photo or boomerang for an hour; the share is kept with the photo. */
 export async function uploadForQr(photo: BoothPhoto): Promise<Share | "off"> {
-  const body = await (await fetch(photo.dataUrl)).blob();
+  const body =
+    photo.kind === "boomerang" ? await getClip(photo.id) : await (await fetch(photo.dataUrl)).blob();
+  if (!body) throw new Error("The boomerang's video is gone.");
   const response = await fetch("/api/photobooth", {
     method: "POST",
-    headers: { "Content-Type": "image/jpeg" },
+    headers: { "Content-Type": body.type || "application/octet-stream" },
     body,
   });
   if (response.status === 503) return "off";

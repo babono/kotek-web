@@ -1,15 +1,10 @@
 import { checkCooldown, recordSubmission, visitorKey } from "@/lib/rate-limit";
-import {
-  MAX_BYTES,
-  looksLikeJpeg,
-  saveSharedPhoto,
-  sharingEnabled,
-} from "@/lib/photobooth/share";
+import { KINDS, MAX_BYTES, saveSharedPhoto, sharingEnabled, sniff } from "@/lib/photobooth/share";
 
 /** One upload every few seconds per visitor: a strip is one picture. */
 const COOLDOWN_MS = 3000;
 
-/** Uploads a booth photo so its QR code can hand it to a phone. */
+/** Uploads a booth photo or boomerang so its QR code can hand it to a phone. */
 export async function POST(request: Request) {
   if (!sharingEnabled()) {
     return Response.json({ error: "Sharing is not set up." }, { status: 503 });
@@ -30,16 +25,17 @@ export async function POST(request: Request) {
   }
 
   const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.length > MAX_BYTES) {
-    return Response.json({ error: "That photo is too large." }, { status: 413 });
-  }
-  if (!looksLikeJpeg(bytes)) {
+  const ext = sniff(bytes);
+  if (!ext) {
     return Response.json({ error: "Only booth photos can be shared." }, { status: 415 });
+  }
+  if (bytes.length > KINDS[ext].maxBytes) {
+    return Response.json({ error: "That photo is too large." }, { status: 413 });
   }
 
   recordSubmission(visitor);
   try {
-    const shared = await saveSharedPhoto(bytes);
+    const shared = await saveSharedPhoto(bytes, ext);
     return Response.json(shared, { status: 201 });
   } catch (error) {
     console.error("photobooth upload failed", error);

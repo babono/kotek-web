@@ -1,17 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { WheelFace } from "@/components/wheel/wheel-face";
+import { WheelSetup } from "@/components/wheel/wheel-setup";
 import { buttonVariants } from "@/components/ui/button";
-import { wheelSlices, type WheelSlice } from "@/content/wheel";
+import { wheelCopy as copy } from "@/content/wheel";
 import {
-  buildWeights,
+  getConfig,
+  getServerConfig,
+  layoutWedges,
+  pickGrandIndex,
   pickWeightedIndex,
-  readKeychainOverride,
+  saveConfig,
+  subscribe,
+  type Wedge,
 } from "@/lib/wheel";
 import { cn } from "@/lib/utils";
 
-const SLICE_ANGLE = 360 / wheelSlices.length;
+/** Three taps on the hub inside this long arm the grand prize. */
+const TAPS = 3;
+const TAP_WINDOW_MS = 900;
 
 /** How long a full-power charge takes, and what it buys you. */
 const CHARGE_MS = 1600;
@@ -37,14 +45,16 @@ const easeOut = (t: number, exponent: number) => 1 - Math.pow(1 - t, exponent);
 
 /**
  * Draws the prize and works out how far to turn to land on it. Lives outside
- * the component because it is deliberately impure.
+ * the component because it is deliberately impure. `forced` is the wedge the
+ * operator's grand-prize trick picked, if armed.
  */
-function planSpin(fromAngle: number, charge: number, weights: number[]) {
-  const index = pickWeightedIndex(weights);
-  const slice = wheelSlices[index];
+function planSpin(fromAngle: number, charge: number, wedges: Wedge[], forced: number | null) {
+  const slice = 360 / wedges.length;
+  const index = forced ?? pickWeightedIndex(wedges.map((w) => w.weight));
+  const wedge = wedges[index];
 
-  const centre = index * SLICE_ANGLE + SLICE_ANGLE / 2;
-  const jitter = (Math.random() - 0.5) * SLICE_ANGLE * 0.55;
+  const centre = index * slice + slice / 2;
+  const jitter = (Math.random() - 0.5) * slice * 0.55;
   const target = ((-(centre + jitter) % 360) + 360) % 360;
   const current = ((fromAngle % 360) + 360) % 360;
 
@@ -53,6 +63,7 @@ function planSpin(fromAngle: number, charge: number, weights: number[]) {
   delta += 360 * Math.round(TURNS.min + charge * (TURNS.max - TURNS.min));
 
   return {
+    wedge,
     slice,
     delta,
     duration: SPIN_MS.min + charge * (SPIN_MS.max - SPIN_MS.min),
@@ -62,29 +73,22 @@ function planSpin(fromAngle: number, charge: number, weights: number[]) {
 
 type Phase = "idle" | "charging" | "spinning";
 
-function subscribeToHistory(onChange: () => void) {
-  window.addEventListener("popstate", onChange);
-  return () => window.removeEventListener("popstate", onChange);
-}
-
 export function PrizeWheel() {
-  // useSyncExternalStore rather than a hook that would make this route
-  // dynamic; the server snapshot is empty so the default odds prerender.
-  const search = useSyncExternalStore(
-    subscribeToHistory,
-    () => window.location.search,
-    () => "",
-  );
-  const keychainOverride = readKeychainOverride(search);
-  const weights = buildWeights(wheelSlices, keychainOverride);
+  const config = useSyncExternalStore(subscribe, getConfig, getServerConfig);
+  const wedges = useMemo(() => layoutWedges(config), [config]);
+  const hasGrand = wedges.some((w) => w.grand);
 
   const [phase, setPhase] = useState<Phase>("idle");
-  const [result, setResult] = useState<WheelSlice | null>(null);
+  const [result, setResult] = useState<Wedge | null>(null);
+  const [armed, setArmed] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const taps = useRef<number[]>([]);
 
   const wheelRef = useRef<SVGGElement>(null);
   const pointerRef = useRef<SVGGElement>(null);
   const gaugeRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const setupRef = useRef<HTMLDialogElement>(null);
 
   // Transient animation values: kept in refs so a 60fps spin never re-renders.
   const angle = useRef(0);
@@ -94,6 +98,36 @@ export function PrizeWheel() {
   const pointerVel = useRef(0);
 
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  // The trick goes away with the grand prize it points at.
+  const live = armed && hasGrand;
+
+  function toggleArmed() {
+    if (!hasGrand || phase === "spinning") return;
+    setArmed((a) => !a);
+  }
+
+  function hubTap() {
+    const now = performance.now();
+    taps.current = [...taps.current.filter((t) => now - t < TAP_WINDOW_MS), now];
+    if (taps.current.length >= TAPS) {
+      taps.current = [];
+      toggleArmed();
+    }
+  }
+
+  // G arms it from a keyboard, unless someone is typing or a popup is open.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key.toLowerCase() !== "g" || event.repeat) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable], dialog")) return;
+      toggleArmed();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   function setGauge(value: number) {
     if (gaugeRef.current) gaugeRef.current.style.width = `${value * 100}%`;
@@ -128,12 +162,15 @@ export function PrizeWheel() {
   }
 
   function spin(charge: number) {
-    // The prize is drawn by weight first; power only changes how long the
-    // wheel takes to get there, never which wedge it lands on.
-    const { slice, delta, duration, exponent } = planSpin(
+    // The prize is drawn by weight first (or forced by the trick); power only
+    // changes how long the wheel takes to get there, never where it lands.
+    const forced = live ? pickGrandIndex(wedges) : null;
+    setArmed(false);
+    const { wedge, slice, delta, duration, exponent } = planSpin(
       angle.current,
       charge,
-      weights,
+      wedges,
+      forced,
     );
     const from = angle.current;
 
@@ -144,7 +181,7 @@ export function PrizeWheel() {
       if (wheelRef.current) {
         wheelRef.current.style.transform = `rotate(${angle.current}deg)`;
       }
-      finish(slice);
+      finish(wedge);
       return;
     }
 
@@ -173,7 +210,7 @@ export function PrizeWheel() {
        * dividers a spring snaps it back — so it flutters when the wheel is
        * fast and ticks distinctly as it slows.
        */
-      const frac = (((nextAngle / SLICE_ANGLE) % 1) + 1) % 1;
+      const frac = (((nextAngle / slice) % 1) + 1) % 1;
       const push = MAX_DEFLECTION * Math.max(0, 1 - frac / CONTACT);
 
       const acceleration =
@@ -200,16 +237,16 @@ export function PrizeWheel() {
       pointerAngle.current = 0;
       pointerVel.current = 0;
       if (pointerRef.current) pointerRef.current.style.transform = "rotate(0deg)";
-      finish(slice);
+      finish(wedge);
     };
 
     frame.current = requestAnimationFrame(tick);
   }
 
-  function finish(slice: WheelSlice) {
+  function finish(wedge: Wedge) {
     power.current = 0;
     setGauge(0);
-    setResult(slice);
+    setResult(wedge);
     setPhase("idle");
     dialogRef.current?.showModal();
   }
@@ -228,7 +265,16 @@ export function PrizeWheel() {
     <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-6">
       {/* Centres the wheel in whatever space is left once it hits its cap. */}
       <div className="flex min-h-0 w-full flex-1 items-center justify-center">
-        <WheelFace wheelRef={wheelRef} pointerRef={pointerRef} />
+        <WheelFace
+          wedges={wedges}
+          wheelRef={wheelRef}
+          pointerRef={pointerRef}
+          armed={live}
+          onHubTap={hubTap}
+          label={`Prize wheel with ${wedges.length} wedges: ${config.prizes
+            .map((p) => `${p.pies} ${p.name}`)
+            .join(", ")}.`}
+        />
       </div>
 
       {/* Power gauge */}
@@ -269,15 +315,22 @@ export function PrizeWheel() {
         {label}
       </button>
 
-      <p className="shrink-0 text-center text-xs text-subtle-foreground">
-        Hold the button to build power. The longer you hold, the longer it spins.
-      </p>
-
-      {keychainOverride === null ? null : (
-        <p className="shrink-0 rounded-full bg-accent-muted/30 px-3 py-1 text-center text-[0.65rem] font-semibold tracking-wide text-accent uppercase">
-          Demo mode · keychain {keychainOverride}%
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-2">
+        <p className="text-center text-xs text-subtle-foreground">
+          Hold the button to build power. The longer you hold, the longer it spins.
         </p>
-      )}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setSetupOpen(true);
+            setupRef.current?.showModal();
+          }}
+          className="cursor-pointer text-xs font-semibold text-muted-foreground underline underline-offset-4 hover:text-foreground disabled:opacity-50"
+        >
+          {copy.setUp}
+        </button>
+      </div>
 
       {/* Native <dialog> so focus trapping and Esc come for free. */}
       <dialog
@@ -288,22 +341,45 @@ export function PrizeWheel() {
         }}
         className="pop-dialog m-auto w-[min(22rem,calc(100vw-2rem))] overscroll-contain rounded-card border border-border bg-background p-8 text-center shadow-2xl backdrop:bg-foreground/60"
       >
-        <p className="text-xs font-semibold tracking-[0.2em] text-accent uppercase">
-          You won
+        <p
+          className={cn(
+            "text-xs font-semibold tracking-[0.2em] uppercase",
+            result?.grand ? "text-gold-text" : "text-accent",
+          )}
+        >
+          {result?.grand ? copy.wonGrand : copy.won}
         </p>
         <p id="prize-title" className="mt-2 font-display text-3xl text-foreground">
-          {result?.label ?? ""}
+          {result?.prize.name ?? ""}
         </p>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Show this to someone at the booth to claim {result?.prize ?? "your prize"}.
-        </p>
+        <p className="mt-2 text-sm text-muted-foreground">{copy.claim}</p>
         <button
           type="button"
           onClick={() => dialogRef.current?.close()}
           className={cn(buttonVariants({ variant: "primary" }), "mt-6 w-full")}
         >
-          Close
+          {copy.close}
         </button>
+      </dialog>
+
+      <dialog
+        ref={setupRef}
+        aria-labelledby="wheel-setup-title"
+        // Mounting the editor only while open gives it a fresh draft each time.
+        onClose={() => setSetupOpen(false)}
+        className="pop-dialog m-auto max-h-[calc(100svh-2rem)] w-[min(60rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-[1.75rem] bg-surface p-5 text-body backdrop:bg-ireng/70 sm:p-7"
+      >
+        {setupOpen ? (
+          <WheelSetup
+            config={config}
+            onCancel={() => setupRef.current?.close()}
+            onSave={(next) => {
+              saveConfig(next);
+              setArmed(false);
+              setupRef.current?.close();
+            }}
+          />
+        ) : null}
       </dialog>
     </div>
   );
