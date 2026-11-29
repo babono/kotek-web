@@ -7,7 +7,7 @@ import { wheelCopy } from "@/content/wheel";
 export const metadata: Metadata = {
   title: "Spin the wheel",
   description:
-    "Give the Kotek prize wheel a spin for a sticker, a candy, or the rare keychain.",
+    "Give the Kotek prize wheel a spin at the booth and take home a little piece of Kotek.",
 };
 
 export default function SpinPage() {

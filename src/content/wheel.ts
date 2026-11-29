@@ -1,61 +1,44 @@
-export type WheelSlice = {
-  id: string;
-  label: string;
-  prize: string;
-  /**
-   * Odds in parts per thousand. The six wedges are drawn the same size, but
-   * they are not equally likely: the keychain is 2%, and the remaining 98%
-   * is split evenly across the other five (19.6% each).
-   */
-  weight: number;
-  tone: "sticker" | "candy" | "keychain";
-};
-
-export const WHEEL_TOTAL_WEIGHT = 1000;
-
-/** Keychain stays at 2%; the other nine wedges split the remaining 98%. */
-const KEYCHAIN_WEIGHT = 20;
-const OTHER_WEIGHT = (WHEEL_TOTAL_WEIGHT - KEYCHAIN_WEIGHT) / 9;
-
-const sticker = (n: number): WheelSlice => ({
-  id: `sticker-${n}`,
-  label: "Sticker",
-  prize: "a Kotek sticker",
-  weight: OTHER_WEIGHT,
-  tone: "sticker",
-});
-
-const candy = (n: number): WheelSlice => ({
-  id: `candy-${n}`,
-  label: "Candy",
-  prize: "a candy",
-  weight: OTHER_WEIGHT,
-  tone: "candy",
-});
-
-/** Alternating, so no two wedges of the same prize ever sit side by side. */
-export const wheelSlices: WheelSlice[] = [
-  sticker(1),
-  candy(1),
-  sticker(2),
-  candy(2),
-  sticker(3),
-  candy(3),
-  sticker(4),
-  candy(4),
-  sticker(5),
-  {
-    id: "keychain",
-    label: "Keychain",
-    prize: "a Kotek keychain",
-    weight: KEYCHAIN_WEIGHT,
-    tone: "keychain",
-  },
-];
-
 export const wheelCopy = {
   eyebrow: "Prize wheel",
   title: "Spin to win prize",
   description:
     "Come and find us at the booth, give the wheel a spin, and take home a little piece of Kotek.",
+
+  setUp: "Set up wheel",
+  setupTitle: "Set up the wheel",
+  setupIntro:
+    "Chance is how likely a prize is. Pies is how many wedges it takes on the wheel. They are separate, so a prize can fill the wheel and still be rare.",
+  prizeName: "Prize",
+  chance: "Chance",
+  pies: "Pies",
+  colour: "Colour",
+  grand: "Grand prize",
+  addPrize: "Add a prize",
+  removePrize: (name: string) => `Remove ${name || "this prize"}`,
+  totalPies: (n: number) => `${n} ${n === 1 ? "pie" : "pies"} on the wheel`,
+  scaled: (total: number) =>
+    `The chances add up to ${total}%, so they are scaled to make 100%. Real odds are shown on the right.`,
+  save: "Save wheel",
+  cancel: "Cancel",
+  restore: "Back to default",
+  preview: "Preview",
+
+  trickTitle: "Grand prize on demand",
+  trick:
+    "Before a spin, tap the Kotek logo in the middle of the wheel three times (or press G on a keyboard). The dot on the pointer turns gold, and the next spin lands on the grand prize. Do it again to cancel.",
+  noGrand: "Pick a grand prize above to use this.",
+
+  won: "You won",
+  wonGrand: "Grand prize!",
+  claim: "Show this screen to someone at the booth to claim it.",
+  close: "Close",
+} as const;
+
+export const toneNames = {
+  merah: "Merah",
+  sangsih: "Sangsih",
+  kuning: "Kuning",
+  pandan: "Pandan",
+  kayu: "Kayu",
+  ireng: "Ireng",
 } as const;
