@@ -38,7 +38,9 @@ export function Leaderboard() {
   const [bestOnly, setBestOnly] = useState(true);
   const [screen, setScreen] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
-  const [notice, setNotice] = useState<string | null>(null);
+  // The message under the form, and the score it is about: it goes when that
+  // score is removed or the board is reset.
+  const [notice, setNotice] = useState<{ text: string; id?: string } | null>(null);
   const [lastId, setLastId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Ranked | null>(null);
 
@@ -87,12 +89,12 @@ export function Leaderboard() {
     try {
       const entry = addEntry({ name, accuracy: Math.round(accuracy * 10) / 10, notes, streak });
       const place = rank(getEntries(), false).find((e) => e.id === entry.id)?.rank ?? 0;
-      setNotice(copy.added(name, place));
+      setNotice({ text: copy.added(name, place), id: entry.id });
       setLastId(entry.id);
       form.current?.reset();
       nameInput.current?.focus();
     } catch {
-      setNotice("This browser has no room left. Export the board, then reset it.");
+      setNotice({ text: "This browser has no room left. Export the board, then reset it." });
     }
   }
 
@@ -160,7 +162,7 @@ export function Leaderboard() {
           {copy.submit}
         </button>
         <p role="status" className="min-h-6 text-center text-[0.9375rem] font-semibold text-foreground">
-          {notice}
+          {notice && (!notice.id || entries.some((e) => e.id === notice.id)) ? notice.text : null}
         </p>
       </form>
 
@@ -357,13 +359,8 @@ function BigScreen({ board, onExit }: { board: Ranked[]; onExit: () => void }) {
       data-lenis-prevent
       className="fixed inset-0 z-50 flex flex-col gap-[2vh] overflow-auto bg-putih px-[4vw] py-[4vh]"
     >
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <p className="text-[clamp(1rem,1.6vw,1.5rem)] font-bold tracking-wide text-merah uppercase">
-            {copy.eyebrow}
-          </p>
-          <h2 className="text-[clamp(3rem,7vw,7rem)] leading-[0.85]">{copy.title}</h2>
-        </div>
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-[clamp(3rem,7vw,7rem)] leading-[0.85]">{copy.title}</h2>
         <button
           type="button"
           onClick={onExit}
