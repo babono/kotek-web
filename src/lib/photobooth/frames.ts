@@ -70,6 +70,9 @@ const C = {
   keyHighlight: "#ffda8d",
 };
 
+/** The red of the Kotek wordmark. */
+const LOGO_RED = "#b72a26";
+
 export type Fonts = { display: string; sans: string };
 
 export type DrawContext = {
@@ -152,6 +155,28 @@ function photo(d: DrawContext, r: Rect, radius: number, source: Source | null) {
     ctx.drawImage(art.kipli, r.x + (r.w - kw) / 2, r.y + (r.h - kh) / 2, kw, kh);
   }
   ctx.restore();
+}
+
+/** Draws one-colour art (the wordmark) in another colour. */
+function placeTinted(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  color: string,
+) {
+  const h = (w * img.naturalHeight) / img.naturalWidth;
+  const off = document.createElement("canvas");
+  off.width = Math.ceil(w * 2);
+  off.height = Math.ceil(h * 2);
+  const o = off.getContext("2d")!;
+  o.drawImage(img, 0, 0, off.width, off.height);
+  o.globalCompositeOperation = "source-in";
+  o.fillStyle = color;
+  o.fillRect(0, 0, off.width, off.height);
+  ctx.drawImage(off, x, y, w, h);
+  return h;
 }
 
 /** Draws art at a width, keeping its proportions; returns the height used. */
@@ -315,7 +340,6 @@ const gate: Frame = {
     place(ctx, art.wordmark, 1080 / 2 - 125, 70, 250);
 
     const slot = this.slots[0];
-    tactile(ctx, { x: slot.x - 10, y: slot.y - 10, w: slot.w + 20, h: slot.h + 20 }, 40, C.ireng, C.garis, 10);
     photo(d, slot, 32, d.sources[0]);
 
     // The split gate, a half at each side, stepping in over the picture.
@@ -364,7 +388,6 @@ const play: Frame = {
     place(ctx, art.wordmark, 540 - 118, 44, 236);
 
     const slot = this.slots[0];
-    tactile(ctx, { x: slot.x - 8, y: slot.y - 8, w: slot.w + 16, h: slot.h + 16 }, 36, C.ireng, C.garis, 10);
     photo(d, slot, 30, d.sources[0]);
 
     // Notes on their way down, either side of the picture and over its edges.
@@ -458,21 +481,21 @@ const kipli: Frame = {
 const strip: Frame = {
   id: "strip",
   name: "Photo strip",
-  blurb: "Three shots, one strip. Polos, sangsih, together.",
+  blurb: "Three shots, one strip. Polos, sangsih, kotekan.",
   width: 720,
   height: 2160,
   slots: [0, 1, 2].map((i) => ({ x: 56, y: 116 + i * 576, w: 608, h: 540 })),
   draw(d) {
     const { ctx, art } = d;
-    ctx.fillStyle = C.kayu;
+    // Kotek's own red, the wordmark's.
+    ctx.fillStyle = LOGO_RED;
     ctx.fillRect(0, 0, 720, 2160);
     tumpal(ctx, 0, 0, 720, 40);
 
-    const labels = ["Polos", "Sangsih", "Together"];
+    const labels = ["Polos", "Sangsih", "Kotekan"];
     const fills = [C.merah, C.sangsih, C.ireng];
     this.slots.forEach((slot, i) => {
-      tactile(ctx, { x: slot.x - 8, y: slot.y - 8, w: slot.w + 16, h: slot.h + 16 }, 30, C.ireng, C.garis, 8);
-      photo(d, slot, 24, d.sources[i] ?? null);
+      photo(d, slot, 0, d.sources[i] ?? null);
       // The half each shot plays, in its chip.
       ctx.font = `700 26px ${d.fonts.sans}`;
       const w = ctx.measureText(labels[i]).width + 36;
@@ -484,9 +507,9 @@ const strip: Frame = {
 
     const y = 116 + 3 * 576 + 8;
     place(ctx, art.kipli, 60, y + 6, 128);
-    place(ctx, art.wordmark, 214, y + 22, 300);
-    text(ctx, d.line, 214, y + 140, `400 54px ${d.fonts.display}`, C.ireng, "left");
-    text(ctx, `kotek.app · ${d.date}`, 214, y + 186, `600 24px ${d.fonts.sans}`, C.goldText, "left");
+    placeTinted(ctx, art.wordmark, 214, y + 22, 300, C.putih);
+    text(ctx, d.line, 214, y + 140, `400 54px ${d.fonts.display}`, C.putih, "left");
+    text(ctx, `kotek.app · ${d.date}`, 214, y + 186, `600 24px ${d.fonts.sans}`, C.kuning, "left");
     tumpal(ctx, 0, 2120, 720, 40, "up");
   },
 };

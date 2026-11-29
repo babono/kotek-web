@@ -42,22 +42,13 @@ export function SavePhoto({ id }: { id: string }) {
   }
 
   return (
-    <div className="flex flex-wrap justify-center gap-2.5">
-      <button
-        type="button"
-        onClick={save}
-        disabled={busy}
-        className={cn(buttonVariants({ size: "large" }), "cursor-pointer")}
-      >
-        Save photo
-      </button>
-      <a
-        href={href}
-        download={name}
-        className={cn(buttonVariants({ variant: "secondary", size: "large" }))}
-      >
-        Download
-      </a>
-    </div>
+    <button
+      type="button"
+      onClick={save}
+      disabled={busy}
+      className={cn(buttonVariants({ size: "large" }), "cursor-pointer")}
+    >
+      Save photo
+    </button>
   );
 }
