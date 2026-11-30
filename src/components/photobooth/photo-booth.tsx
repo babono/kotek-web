@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { PhotoQr } from "@/components/photobooth/photo-qr";
-import { boomerangType, captureFrames, encodeBoomerang, extFor } from "@/lib/photobooth/boomerang";
+import { extFor, liveType, startLive, type LiveRecording } from "@/lib/photobooth/live";
 import { getClip, pruneClips, putClip } from "@/lib/photobooth/clips";
 import { buttonVariants } from "@/components/ui/button";
 import { photoboothCopy as copy } from "@/content/photobooth";
@@ -34,10 +34,10 @@ import { cn } from "@/lib/utils";
 const PREVIEW_SCALE = 0.6;
 const COUNT_FROM = 3;
 const JPEG_QUALITY = 0.85;
-/** Boomerangs are recorded at two thirds of the saved picture's size. */
-const BOOMERANG_SCALE = 2 / 3;
-
-type Mode = "photo" | "boomerang";
+/** Live videos are recorded at two thirds of the saved picture's size. */
+const LIVE_SCALE = 2 / 3;
+/** How long the live video carries on after the shutter, as on an iPhone. */
+const LIVE_AFTER_MS = 1000;
 
 type Camera = "off" | "starting" | "on" | "denied" | "missing";
 type Facing = "user" | "environment";
@@ -56,25 +56,28 @@ function canShareFiles() {
   }
 }
 
-function fileName(photo: BoothPhoto) {
+type Part = "photo" | "video";
+
+function fileName(photo: BoothPhoto, part: Part) {
   const at = new Date(photo.takenAt);
   const pad = (n: number) => String(n).padStart(2, "0");
-  const ext = photo.kind === "boomerang" && photo.mime ? extFor(photo.mime) : "jpg";
+  const ext = part === "video" && photo.mime ? extFor(photo.mime) : "jpg";
   return `kotek-photobooth-${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}.${ext}`;
 }
 
-/** The file itself: the JPEG, or the boomerang's video from IndexedDB. */
-async function fileOf(photo: BoothPhoto) {
-  if (photo.kind === "boomerang") {
-    const clip = await getClip(photo.id);
-    if (clip) return new File([clip], fileName(photo), { type: clip.type || "video/mp4" });
+/** The file itself: the JPEG, or the live video from IndexedDB. */
+async function fileOf(photo: BoothPhoto, part: Part): Promise<File | null> {
+  if (part === "video") {
+    const clip = photo.mime ? await getClip(photo.id) : null;
+    return clip ? new File([clip], fileName(photo, "video"), { type: clip.type || "video/mp4" }) : null;
   }
   const blob = await (await fetch(photo.dataUrl)).blob();
-  return new File([blob], fileName(photo), { type: "image/jpeg" });
+  return new File([blob], fileName(photo, "photo"), { type: "image/jpeg" });
 }
 
-async function download(photo: BoothPhoto) {
-  const file = await fileOf(photo);
+async function download(photo: BoothPhoto, part: Part) {
+  const file = await fileOf(photo, part);
+  if (!file) return;
   const url = URL.createObjectURL(file);
   const a = document.createElement("a");
   a.href = url;
@@ -85,18 +88,22 @@ async function download(photo: BoothPhoto) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** The share sheet, with the photo and its live video together where it takes both. */
 async function send(photo: BoothPhoto) {
-  const file = await fileOf(photo);
-  if (navigator.canShare?.({ files: [file] })) {
+  const still = await fileOf(photo, "photo");
+  const clip = await fileOf(photo, "video");
+  const both = clip ? [still!, clip] : [still!];
+  const files = navigator.canShare?.({ files: both }) ? both : [still!];
+  if (navigator.canShare?.({ files })) {
     try {
-      await navigator.share({ files: [file], text: copy.shareText });
+      await navigator.share({ files, text: copy.shareText });
       return;
     } catch (error) {
       // Closing the share sheet is not a failure.
       if (error instanceof DOMException && error.name === "AbortError") return;
     }
   }
-  download(photo);
+  download(photo, "photo");
 }
 
 export function PhotoBooth() {
@@ -120,10 +127,9 @@ export function PhotoBooth() {
   const [line, setLine] = useState(kipliLines[0]);
   const [notice, setNotice] = useState<string | null>(null);
   const [viewing, setViewing] = useState<BoothPhoto | null>(null);
-  const [mode, setMode] = useState<Mode>("photo");
-  const [moving, setMoving] = useState(false);
-  const [making, setMaking] = useState(false);
-  const recordable = useSyncExternalStore(noSubscribe, () => boomerangType() !== null, () => true);
+  const [recording, setRecording] = useState(false);
+  const [showing, setShowing] = useState<Part>("photo");
+  const recordable = useSyncExternalStore(noSubscribe, () => liveType() !== null, () => false);
 
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -168,7 +174,7 @@ export function PhotoBooth() {
 
   // Videos whose photo has gone (removed, reset, or made room for) go too.
   useEffect(() => {
-    pruneClips(photos.filter((p) => p.kind === "boomerang").map((p) => p.id));
+    pruneClips(photos.filter((p) => p.mime).map((p) => p.id));
   }, [photos]);
 
   /** What fills the slot being shot: the camera, or the chosen picture. */
@@ -273,96 +279,56 @@ export function PhotoBooth() {
   }
 
   function open(photo: BoothPhoto) {
-    flushSync(() => setViewing(photo));
+    flushSync(() => {
+      setViewing(photo);
+      setShowing("photo");
+    });
     viewer.current?.showModal();
   }
 
-  /** Why a boomerang can't be taken right now, if it can't. */
-  const boomerangBlock =
-    frame.slots.length > 1
-      ? copy.boomerangStrip
-      : !recordable
-        ? copy.boomerangUnsupported
-        : picture
-          ? copy.boomerangPicture
-          : null;
-  const boomerang = mode === "boomerang" && !boomerangBlock;
+  /** Single frames from the camera are recorded live as well. */
+  const live = recordable && frame.slots.length === 1 && !picture;
 
-  async function shootBoomerang() {
-    const mime = boomerangType();
-    if (!kit || busy || !liveSource() || !mime) return;
-    setBusy(true);
-    setNotice(null);
-    const f = frame;
-    const lineNow = line;
-    for (let n = COUNT_FROM; n > 0; n--) {
-      setCount(n);
-      await sleep(800);
-      if (!alive.current) return;
-    }
-    setCount(null);
-    setMoving(true);
-
-    const scale = BOOMERANG_SCALE;
+  /** Starts the live video: the frame as it is right now, a few times a second. */
+  function beginLive(f: Frame, lineNow: string): LiveRecording | null {
+    const mime = liveType();
+    if (!mime || !kit) return null;
     // H.264 wants even sides.
-    const w = Math.round((f.width * scale) / 2) * 2;
-    const h = Math.round((f.height * scale) / 2) * 2;
+    const w = Math.round((f.width * LIVE_SCALE) / 2) * 2;
+    const h = Math.round((f.height * LIVE_SCALE) / 2) * 2;
     const date = formatDate(new Date());
     try {
-      const shots = await captureFrames(w, h, (ctx) => {
+      return startLive(w, h, mime, (ctx) => {
         ctx.setTransform(w / f.width, 0, 0, h / f.height, 0, 0);
         f.draw({ ctx, art: kit.art, fonts: kit.fonts, sources: [liveSource()], line: lineNow, date });
       });
-      setMoving(false);
-      setMaking(true);
-
-      // The poster: the middle of the move, for the gallery and the QR page.
-      const posterCanvas = document.createElement("canvas");
-      posterCanvas.width = w;
-      posterCanvas.height = h;
-      posterCanvas.getContext("2d")!.drawImage(shots[Math.floor(shots.length / 2)], 0, 0);
-      const poster = posterCanvas.toDataURL("image/jpeg", JPEG_QUALITY);
-
-      const video = await encodeBoomerang(shots, mime);
-      shots.forEach((b) => b.close());
-      if (!alive.current) return;
-      if (!video.size) throw new Error("empty");
-
-      const photo: BoothPhoto = {
-        id: crypto.randomUUID(),
-        frame: f.id,
-        takenAt: Date.now(),
-        dataUrl: poster,
-        kind: "boomerang",
-        mime: video.type,
-      };
-      await putClip(photo.id, video);
-      const dropped = addPhoto(photo);
-      if (dropped < 0) setNotice(copy.tooBig);
-      else if (dropped > 0) setNotice(copy.full);
-      open(photo);
-      setLine(pickLine());
     } catch {
-      setNotice(copy.boomerangFailed);
-    } finally {
-      setMoving(false);
-      setMaking(false);
-      setBusy(false);
+      return null;
     }
   }
 
   async function shoot() {
-    if (boomerang) return shootBoomerang();
     if (!kit || busy || !liveSource()) return;
     setBusy(true);
     setNotice(null);
     const f = frame;
+    const lineNow = line;
+    const withLive = live;
+    let rec: LiveRecording | null = null;
     const shots: Source[] = [];
     for (let i = 0; i < f.slots.length; i++) {
       for (let n = COUNT_FROM; n > 0; n--) {
         setCount(n);
+        // The live video starts on the last count, so it has the moment before.
+        if (n === 1 && withLive) {
+          rec = beginLive(f, lineNow);
+          setRecording(rec !== null);
+        }
         await sleep(800);
-        if (!alive.current) return;
+        if (!alive.current) {
+          rec?.stop();
+          return;
+        }
       }
       setCount(null);
       const shot = snap();
@@ -370,16 +336,37 @@ export function PhotoBooth() {
       shots.push(shot);
       setTaken([...shots]);
       setFlash((x) => x + 1);
-      await sleep(f.slots.length > 1 ? 700 : 250);
+      await sleep(rec ? LIVE_AFTER_MS : f.slots.length > 1 ? 700 : 250);
     }
+
+    let clip: Blob | null = null;
+    if (rec) {
+      try {
+        clip = await rec.stop();
+        if (!clip.size) clip = null;
+      } catch {
+        clip = null;
+      }
+      setRecording(false);
+      if (!clip) setNotice(copy.liveFailed);
+    }
+    if (!alive.current) return;
 
     if (shots.length === f.slots.length) {
       const photo: BoothPhoto = {
         id: crypto.randomUUID(),
         frame: f.id,
         takenAt: Date.now(),
-        dataUrl: render(f, shots, line),
+        dataUrl: render(f, shots, lineNow),
       };
+      if (clip) {
+        try {
+          await putClip(photo.id, clip);
+          photo.mime = clip.type;
+        } catch {
+          setNotice(copy.liveFailed);
+        }
+      }
       const dropped = addPhoto(photo);
       if (dropped < 0) setNotice(copy.tooBig);
       else if (dropped > 0) setNotice(copy.full);
@@ -423,23 +410,10 @@ export function PhotoBooth() {
                 {count}
               </span>
             ) : null}
-            {moving ? (
-              <span
-                aria-live="assertive"
-                className="pointer-events-none absolute inset-x-0 top-4 flex justify-center"
-              >
-                <span className="flex items-center gap-2 rounded-full bg-ireng/80 px-4 py-2 text-lg font-bold text-putih">
-                  <span className="size-3 animate-pulse rounded-full bg-merah" />
-                  {copy.moving}
-                </span>
-              </span>
-            ) : null}
-            {making ? (
-              <span
-                aria-live="polite"
-                className="absolute inset-0 flex items-center justify-center rounded-xl bg-ireng/45 text-lg font-bold text-putih"
-              >
-                {copy.making}
+            {recording ? (
+              <span className="pointer-events-none absolute top-3 left-3 flex items-center gap-1.5 rounded-full bg-ireng/75 px-3 py-1 text-sm font-bold tracking-wide text-putih uppercase">
+                <span className="size-2.5 animate-pulse rounded-full bg-kuning" />
+                {copy.live}
               </span>
             ) : null}
             {flash ? (
@@ -512,46 +486,15 @@ export function PhotoBooth() {
           </fieldset>
 
           <div className="flex flex-col gap-3">
-            <div role="radiogroup" aria-label={copy.modeLabel} className="grid grid-cols-2 gap-2">
-              {(["photo", "boomerang"] as const).map((m) => {
-                const on = (m === "boomerang") === boomerang;
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    disabled={busy || (m === "boomerang" && boomerangBlock !== null)}
-                    onClick={() => setMode(m)}
-                    className={cn(
-                      buttonVariants({ variant: on ? "selected" : "secondary", size: "regular" }),
-                      "cursor-pointer disabled:cursor-default",
-                    )}
-                  >
-                    {m === "photo" ? copy.modePhoto : copy.modeBoomerang}
-                  </button>
-                );
-              })}
-            </div>
-            {mode === "boomerang" && boomerangBlock ? (
-              <p className="text-sm text-muted-foreground">{boomerangBlock}</p>
-            ) : null}
             <button
               type="button"
               disabled={!ready || busy}
               onClick={shoot}
               className={cn(buttonVariants({ size: "large" }), "w-full cursor-pointer disabled:cursor-default")}
             >
-              {making
-                ? copy.making
-                : busy
-                  ? copy.shooting
-                  : frame.slots.length > 1
-                    ? copy.shootStrip
-                    : boomerang
-                      ? copy.shootBoomerang
-                      : copy.shoot}
+              {busy ? copy.shooting : frame.slots.length > 1 ? copy.shootStrip : copy.shoot}
             </button>
+            {live ? <p className="text-sm text-muted-foreground">{copy.liveNote}</p> : null}
             <div className="flex flex-wrap gap-2">
               {camera === "on" && cameraCount > 1 ? (
                 <button
@@ -641,14 +584,14 @@ export function PhotoBooth() {
                 <button
                   type="button"
                   onClick={() => open(p)}
-                  aria-label={`Open the ${p.kind === "boomerang" ? "boomerang" : "photo"} from ${new Date(p.takenAt).toLocaleString()}`}
+                  aria-label={`Open the ${p.mime ? "live photo" : "photo"} from ${new Date(p.takenAt).toLocaleString()}`}
                   className="tactile relative flex aspect-[4/5] w-full cursor-pointer items-center justify-center overflow-hidden rounded-card border-[1.5px] border-garis bg-krem p-2 [--base:var(--garis)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p.dataUrl} alt="" className="max-h-full max-w-full rounded-md object-contain" />
-                  {p.kind === "boomerang" ? (
-                    <span className="absolute top-3 left-3 rounded-full bg-ireng/80 px-2.5 py-1 text-xs font-bold text-putih">
-                      {copy.modeBoomerang}
+                  {p.mime ? (
+                    <span className="absolute top-3 left-3 rounded-full bg-ireng/80 px-2.5 py-1 text-xs font-bold tracking-wide text-putih uppercase">
+                      {copy.live}
                     </span>
                   ) : null}
                 </button>
@@ -675,8 +618,27 @@ export function PhotoBooth() {
       >
         {viewing ? (
           <div className="flex flex-col gap-4">
+            {viewing.mime ? (
+              <div role="radiogroup" aria-label="Show" className="flex justify-center gap-2">
+                {(["photo", "video"] as const).map((part) => (
+                  <button
+                    key={part}
+                    type="button"
+                    role="radio"
+                    aria-checked={showing === part}
+                    onClick={() => setShowing(part)}
+                    className={cn(
+                      buttonVariants({ variant: showing === part ? "selected" : "secondary", size: "compact" }),
+                      "cursor-pointer",
+                    )}
+                  >
+                    {part === "photo" ? copy.showPhoto : copy.showVideo}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:justify-center">
-              {viewing.kind === "boomerang" ? (
+              {viewing.mime && showing === "video" ? (
                 <Clip key={`clip-${viewing.id}`} photo={viewing} className="max-h-[calc(100dvh-12rem)] w-auto max-w-full min-w-0 rounded-xl" />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -700,14 +662,23 @@ export function PhotoBooth() {
               ) : null}
               <button
                 type="button"
-                onClick={() => download(viewing)}
+                onClick={() => download(viewing, "photo")}
                 className={cn(
                   buttonVariants({ variant: shareable ? "secondary" : "primary", size: "regular" }),
                   "cursor-pointer",
                 )}
               >
-                {copy.download}
+                {viewing.mime ? copy.downloadPhoto : copy.download}
               </button>
+              {viewing.mime ? (
+                <button
+                  type="button"
+                  onClick={() => download(viewing, "video")}
+                  className={cn(buttonVariants({ variant: "secondary", size: "regular" }), "cursor-pointer")}
+                >
+                  {copy.downloadVideo}
+                </button>
+              ) : null}
               {saved ? (
                 <button
                   type="button"
@@ -767,7 +738,7 @@ export function PhotoBooth() {
   );
 }
 
-/** A boomerang from IndexedDB, looping; its poster shows until it loads. */
+/** A live video from IndexedDB, looping; the photo shows until it loads. */
 function Clip({ photo, className }: { photo: BoothPhoto; className?: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -791,7 +762,7 @@ function Clip({ photo, className }: { photo: BoothPhoto; className?: string }) {
       loop
       muted
       playsInline
-      aria-label="Your boomerang in its Kotek frame"
+      aria-label="Your live photo in its Kotek frame"
       className={className}
     />
   );

@@ -5,18 +5,19 @@ import { del, get, list, put } from "@vercel/blob";
 import { SHARE_TTL_MS } from "@/lib/photobooth/share-config";
 
 /**
- * Booth photos and boomerangs handed to a visitor's phone by QR code. Each one is a private
- * blob in Vercel Blob, read only through this site, and only for an hour:
- * past that the page says it has gone and the blob is deleted. The store's
- * own TTL clears anything nobody came back for within a day.
+ * Booth photos handed to a visitor's phone by QR code: the photo, and its
+ * live video when it has one, side by side under the same id. Each is a
+ * private blob in Vercel Blob, read only through this site, and only for an
+ * hour: past that the page says it has gone and the blobs are deleted. The
+ * store's own TTL clears anything nobody came back for within a day.
  */
 
 const PREFIX = "photobooth/";
 const ID = /^[A-Za-z0-9_-]{24}$/;
 
 /**
- * What the booth makes: a photo (under 600 KB), or a boomerang of a few
- * seconds (about 2 MB). Anything far past those sizes is not from the booth.
+ * What the booth makes: a photo (under 600 KB), and a live video of a couple
+ * of seconds (about half a megabyte). Anything far past those is not from the booth.
  */
 export const KINDS = {
   jpg: { type: "image/jpeg", maxBytes: 1_500_000 },
@@ -24,6 +25,7 @@ export const KINDS = {
   webm: { type: "video/webm", maxBytes: 4_000_000 },
 } as const;
 export type Ext = keyof typeof KINDS;
+export type VideoExt = Exclude<Ext, "jpg">;
 /** The most any upload may be; Vercel functions take 4.5 MB at most. */
 export const MAX_BYTES = 4_000_000;
 
@@ -47,50 +49,54 @@ export function sniff(bytes: Uint8Array): Ext | null {
   return null;
 }
 
-export async function saveSharedPhoto(bytes: Uint8Array, ext: Ext) {
+/** Saves a photo under a new id, or a live video beside the photo with `id`. */
+export async function saveSharedPhoto(bytes: Uint8Array, ext: Ext, id?: string) {
   // 18 random bytes: 24 URL-safe characters, unguessable.
-  const id = randomBytes(18).toString("base64url");
-  await put(pathname(id, ext), Buffer.from(bytes), {
+  const key = id ?? randomBytes(18).toString("base64url");
+  await put(pathname(key, ext), Buffer.from(bytes), {
     access: "private",
     contentType: KINDS[ext].type,
     addRandomSuffix: false,
     ttlDays: 1,
   });
-  return { id, expiresAt: Date.now() + SHARE_TTL_MS };
+  return { id: key, expiresAt: Date.now() + SHARE_TTL_MS };
 }
 
 type Lookup =
-  | { status: "ok"; expiresAt: number; minutesLeft: number; ext: Ext; video: boolean }
+  | { status: "ok"; expiresAt: number; minutesLeft: number; video: VideoExt | null }
   | { status: "expired" }
   | { status: "missing" };
 
-/** Whether a shared photo is still there, deleting it once its hour is up. */
+/** Whether a shared photo is still there, deleting it and its video once the hour is up. */
 export async function lookupSharedPhoto(id: string): Promise<Lookup> {
   if (!isShareId(id) || !sharingEnabled()) return { status: "missing" };
-  // The id is unique, so one listing finds the file whatever kind it is.
-  const { blobs } = await list({ prefix: `${PREFIX}${id}.`, limit: 1 });
-  const blob = blobs[0];
-  const ext = blob?.pathname.split(".").pop();
-  if (!blob || !ext || !(ext in KINDS)) return { status: "missing" };
+  // The id is unique, so one listing finds the photo and its video.
+  const { blobs } = await list({ prefix: `${PREFIX}${id}.`, limit: 3 });
+  const photo = blobs.find((b) => b.pathname === pathname(id, "jpg"));
+  if (!photo) return { status: "missing" };
 
-  const expiresAt = blob.uploadedAt.getTime() + SHARE_TTL_MS;
+  const expiresAt = photo.uploadedAt.getTime() + SHARE_TTL_MS;
   if (Date.now() > expiresAt) {
-    await del(blob.pathname).catch(() => undefined);
+    await del(blobs.map((b) => b.pathname)).catch(() => undefined);
     return { status: "expired" };
   }
+  const video = blobs
+    .map((b) => b.pathname.split(".").pop())
+    .find((ext): ext is VideoExt => ext === "mp4" || ext === "webm");
   return {
     status: "ok",
     expiresAt,
     minutesLeft: Math.max(1, Math.ceil((expiresAt - Date.now()) / 60_000)),
-    ext: ext as Ext,
-    video: ext !== "jpg",
+    video: video ?? null,
   };
 }
 
-export async function readSharedPhoto(id: string) {
+export async function readSharedPhoto(id: string, part: "photo" | "video") {
   const found = await lookupSharedPhoto(id);
   if (found.status !== "ok") return null;
-  const result = await get(pathname(id, found.ext), { access: "private" });
+  const ext: Ext | null = part === "video" ? found.video : "jpg";
+  if (!ext) return null;
+  const result = await get(pathname(id, ext), { access: "private" });
   if (!result || result.statusCode !== 200) return null;
-  return { stream: result.stream, ext: found.ext, type: KINDS[found.ext].type };
+  return { stream: result.stream, ext, type: KINDS[ext].type };
 }
