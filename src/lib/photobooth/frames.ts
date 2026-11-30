@@ -306,15 +306,33 @@ function note(
   text(ctx, String(n), cx, cy + 9 * scale, `700 ${26 * scale}px ${d.fonts.sans}`, C.surface);
 }
 
-/** Kipli's bubble: white, ringed in Ireng, on a Garis edge. */
-function bubble(d: DrawContext, right: number, y: number, size: number) {
+/** The largest font, up to `size`, that keeps `value` within `maxWidth`. */
+function fit(ctx: CanvasRenderingContext2D, value: string, maxWidth: number, size: number, style: string, family: string) {
+  let s = size;
+  ctx.font = `${style} ${s}px ${family}`;
+  while (s > 12 && ctx.measureText(value).width > maxWidth) {
+    s -= 1;
+    ctx.font = `${style} ${s}px ${family}`;
+  }
+  return ctx.font;
+}
+
+/** The slogan's three parts, one to a line where a frame stacks it. */
+const sloganLines = (line: string) => line.split(/,\s*/).map((part, i, all) => (i < all.length - 1 ? `${part},` : part));
+
+/** Kipli's bubble: white, ringed in Ireng, on a Garis edge, the line stacked inside. */
+function bubble(d: DrawContext, right: number, bottom: number, size: number) {
   const { ctx } = d;
+  const lines = sloganLines(d.line);
   ctx.font = `700 ${size}px ${d.fonts.sans}`;
-  const w = ctx.measureText(d.line).width + size * 1.4;
-  const h = size * 2;
-  const r = { x: right - w, y, w, h };
-  tactile(ctx, r, size * 0.55, C.surface, C.garis, 6, { color: C.ireng, width: 4 });
-  text(ctx, d.line, r.x + w / 2, y + h / 2 + size * 0.36, ctx.font, C.ireng);
+  const lead = size * 1.25;
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + size * 1.4;
+  const h = lead * lines.length + size * 0.9;
+  const r = { x: right - w, y: bottom - h, w, h };
+  tactile(ctx, r, size * 0.7, C.surface, C.garis, 6, { color: C.ireng, width: 4 });
+  lines.forEach((l, i) => {
+    text(ctx, l, r.x + w / 2, r.y + size * 0.45 + lead * i + size * 0.95, ctx.font, C.ireng);
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -348,7 +366,7 @@ const gate: Frame = {
     ctx.drawImage(art.gate, -18, 1350 - gh, gw, gh);
     place(ctx, art.gate, 1080 - gw + 18, 1350 - gh, gw, { flip: true });
 
-    text(ctx, d.line, 540, 1080, `400 72px ${d.fonts.display}`, C.ireng);
+    text(ctx, d.line, 540, 1080, fit(ctx, d.line, 880, 72, "400", d.fonts.display), C.ireng);
     text(ctx, `kotek.app · ${d.date}`, 540, 1142, `600 28px ${d.fonts.sans}`, C.description);
     tumpal(ctx, 280, 1306, 520, 44, "up");
   },
@@ -470,7 +488,7 @@ const kipli: Frame = {
     // Kipli over the bottom-right corner, saying the line.
     const kw = 300;
     place(ctx, art.kipli, 1080 - kw - 24, 1350 - 300, kw);
-    bubble(d, 1080 - kw - 30, 1350 - 236, 40);
+    bubble(d, 1080 - kw - 20, 1350 - 70, 36);
 
     text(ctx, "KOTEK", 72, 1270, `400 96px ${d.fonts.display}`, C.putih, "left");
     text(ctx, d.date, 76, 1312, `600 26px ${d.fonts.sans}`, C.kayu, "left");
@@ -508,22 +526,18 @@ const strip: Frame = {
     const y = 116 + 3 * 576 + 8;
     place(ctx, art.kipli, 60, y + 6, 128);
     placeTinted(ctx, art.wordmark, 214, y + 22, 300, C.putih);
-    text(ctx, d.line, 214, y + 140, `400 54px ${d.fonts.display}`, C.putih, "left");
-    text(ctx, `kotek.app · ${d.date}`, 214, y + 186, `600 24px ${d.fonts.sans}`, C.kuning, "left");
+    sloganLines(d.line).forEach((l, i) => {
+      text(ctx, l, 214, y + 126 + i * 40, `400 40px ${d.fonts.display}`, C.putih, "left");
+    });
+    text(ctx, `kotek.app · ${d.date}`, 214, y + 236, `600 22px ${d.fonts.sans}`, C.kuning, "left");
     tumpal(ctx, 0, 2120, 720, 40, "up");
   },
 };
 
 export const frames: Frame[] = [gate, play, kipli, strip];
 
-/** What Kipli says on a picture. One is picked for each one taken. */
-export const kipliLines = [
-  "Perfect!",
-  "Nice one!",
-  "Right on the beat!",
-  "Again, faster!",
-  "Locked in!",
-];
+/** What every picture says: Kotek's slogan. */
+export const kipliLines = ["Practice more, Play better, Pass it On"];
 
 export function pickLine() {
   return kipliLines[Math.floor(Math.random() * kipliLines.length)];
