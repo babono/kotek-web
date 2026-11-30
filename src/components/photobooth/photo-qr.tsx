@@ -10,19 +10,27 @@ import { cn } from "@/lib/utils";
 type Share = NonNullable<BoothPhoto["share"]>;
 type Status = "uploading" | "ready" | "expired" | "error" | "off";
 
-/** Uploads a booth photo or boomerang for an hour; the share is kept with the photo. */
-export async function uploadForQr(photo: BoothPhoto): Promise<Share | "off"> {
-  const body =
-    photo.kind === "boomerang" ? await getClip(photo.id) : await (await fetch(photo.dataUrl)).blob();
-  if (!body) throw new Error("The boomerang's video is gone.");
-  const response = await fetch("/api/photobooth", {
+async function post(body: Blob, query = "") {
+  return fetch(`/api/photobooth${query}`, {
     method: "POST",
     headers: { "Content-Type": body.type || "application/octet-stream" },
     body,
   });
+}
+
+/**
+ * Uploads a booth photo for an hour, then its live video beside it; the
+ * share is kept with the photo. Should the video fail, the photo still goes.
+ */
+export async function uploadForQr(photo: BoothPhoto): Promise<Share | "off"> {
+  const response = await post(await (await fetch(photo.dataUrl)).blob());
   if (response.status === 503) return "off";
   if (!response.ok) throw new Error(`Upload failed: ${response.status}`);
   const share = (await response.json()) as Share;
+
+  const clip = photo.mime ? await getClip(photo.id) : null;
+  if (clip) await post(clip, `?to=${encodeURIComponent(share.id)}`).catch(() => undefined);
+
   updatePhoto(photo.id, { share });
   return share;
 }

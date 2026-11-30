@@ -1,7 +1,7 @@
 /**
- * Boomerang videos, kept in this browser's IndexedDB: at about 2 MB each
- * they are too big for localStorage, where their photo entry and poster
- * frame live. Keyed by the photo's id.
+ * Live photos' videos, kept in this browser's IndexedDB: at about half a
+ * megabyte each they are too big for localStorage, where their photo
+ * lives. Keyed by the photo's id.
  */
 
 const DB = "kotek-photobooth";
