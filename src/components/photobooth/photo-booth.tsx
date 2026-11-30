@@ -36,8 +36,11 @@ const COUNT_FROM = 3;
 const JPEG_QUALITY = 0.85;
 /** Live videos are recorded at two thirds of the saved picture's size. */
 const LIVE_SCALE = 2 / 3;
-/** How long the live video carries on after the shutter, as on an iPhone. */
-const LIVE_AFTER_MS = 1000;
+/**
+ * The live video starts with the countdown (2.4 s before the shutter) and
+ * carries on after it, five seconds in all.
+ */
+const LIVE_AFTER_MS = 2600;
 
 type Camera = "off" | "starting" | "on" | "denied" | "missing";
 type Facing = "user" | "environment";
@@ -319,8 +322,8 @@ export function PhotoBooth() {
     for (let i = 0; i < f.slots.length; i++) {
       for (let n = COUNT_FROM; n > 0; n--) {
         setCount(n);
-        // The live video starts on the last count, so it has the moment before.
-        if (n === 1 && withLive) {
+        // The live video starts with the countdown, so it has the moment before.
+        if (n === COUNT_FROM && withLive) {
           rec = beginLive(f, lineNow);
           setRecording(rec !== null);
         }

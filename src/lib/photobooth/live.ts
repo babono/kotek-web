@@ -1,13 +1,14 @@
 /**
  * Live photos: the frame recorded as a short video around the moment the
- * photo is taken, from just before the shutter to a second after, as an
- * iPhone does. It is recorded while it happens, so there is nothing to
+ * photo is taken, as an iPhone does: five seconds from the start of the
+ * countdown. It is recorded while it happens, so there is nothing to
  * process afterwards. MP4 where the browser can make it (Safari, Chrome),
  * since iPhones won't play WebM.
  */
 
 export const LIVE_FPS = 24;
-const BITRATE = 2_500_000;
+/** About 1.3 MB for five seconds, well inside the 4 MB upload. */
+const BITRATE = 2_000_000;
 
 const TYPES = ["video/mp4;codecs=avc1.42E01E", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
 

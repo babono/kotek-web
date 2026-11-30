@@ -366,8 +366,9 @@ const gate: Frame = {
     ctx.drawImage(art.gate, -18, 1350 - gh, gw, gh);
     place(ctx, art.gate, 1080 - gw + 18, 1350 - gh, gw, { flip: true });
 
-    text(ctx, d.line, 540, 1080, fit(ctx, d.line, 880, 72, "400", d.fonts.display), C.ireng);
-    text(ctx, `kotek.app · ${d.date}`, 540, 1142, `600 28px ${d.fonts.sans}`, C.description);
+    // Kept narrow enough to sit between the two halves of the gate.
+    text(ctx, d.line, 540, 1074, fit(ctx, d.line, 500, 72, "400", d.fonts.display), C.ireng);
+    text(ctx, `kotek.app · ${d.date}`, 540, 1124, `600 26px ${d.fonts.sans}`, C.description);
     tumpal(ctx, 280, 1306, 520, 44, "up");
   },
 };
