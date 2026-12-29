@@ -41,12 +41,15 @@ export default function DeleteAccountPage() {
 
       <h2 id="guest">If you play as a guest</h2>
       <p>
-        Sign in first, in <strong>Settings &rsaquo; Account</strong>. Your guest
-        data moves into that account, and you can then delete it all with the
-        steps above. If that Apple or Google account already has a{" "}
-        {siteConfig.name} account, the guest data can&rsquo;t move, so delete your
-        gangsa and kotekan in the app first. Do this before you remove the app: a guest account has no
-        name or email, so afterwards we can&rsquo;t tell which one was yours.
+        On Android, the steps above work for guests too. On iPhone and iPad, sign
+        in first, in <strong>Settings &rsaquo; Account</strong>: your guest data
+        moves into that account, and you can then delete it all. If that Apple
+        account already has a {siteConfig.name} account, the guest data can&rsquo;t
+        move, so delete your gangsa and kotekan in the app first.
+      </p>
+      <p>
+        Do this before you remove the app. A guest account has no name or email,
+        so afterwards we can&rsquo;t tell which one was yours.
       </p>
 
       <h2 id="without-app">Without the app</h2>
