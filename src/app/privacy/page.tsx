@@ -6,7 +6,7 @@ import { siteConfig } from "@/content/site";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "How Kotek handles your data. The app processes camera and microphone input on your iPhone and does not collect or share personal data.",
+    "What the Kotek app and website keep about you, why, who can see it, and how to delete it.",
 };
 
 const email = siteConfig.email;
@@ -16,27 +16,35 @@ export default function PrivacyPage() {
     <LegalPage
       eyebrow="Legal"
       title="Privacy Policy"
-      updated="6 October 2026"
+      updated="29 December 2026"
       summary={
         <>
           <p className="font-semibold text-foreground">The short version</p>
           <ul>
             <li>
-              <strong>The Kotek app does not collect personal data.</strong> There
-              are no accounts, no ads, no analytics and no tracking.
+              Kotek keeps your gangsa, its photo and recorded sounds, the kotekan
+              you make and your practice history{" "}
+              <strong>on our server</strong>, so they can follow you to another
+              device. This also happens when you play as a guest.
             </li>
             <li>
-              The camera and microphone are used <strong>live, on your iPhone</strong>
-              , to see your instrument and hear which key you struck. Nothing is
-              recorded or sent anywhere.
+              <strong>Only you can see them.</strong> The one exception is a
+              kotekan you choose to share by link.
             </li>
             <li>
-              Your key alignment and pitch calibration are saved only on your
-              device, and are removed when you delete the app.
+              There are no ads, no analytics and no tracking, and we never sell
+              your data. Voice commands are understood on your device.
+            </li>
+            <li>
+              You can{" "}
+              <Link href="/delete-account" className="font-medium text-accent underline underline-offset-2">
+                delete your account and everything in it
+              </Link>{" "}
+              at any time.
             </li>
             <li>
               On this website, we only keep what you choose to send us through
-              the feedback wall or the support form.
+              the feedback wall, the support form or the photobooth.
             </li>
           </ul>
         </>
@@ -45,7 +53,7 @@ export default function PrivacyPage() {
       <p>
         This policy explains how {siteConfig.name} (&ldquo;we&rdquo;,
         &ldquo;us&rdquo;) handles information when you use the {siteConfig.name}{" "}
-        iPhone app (the &ldquo;App&rdquo;) and the website at{" "}
+        app for iPhone, iPad and Android (the &ldquo;App&rdquo;) and the website at{" "}
         <a href={siteConfig.url}>{siteConfig.url.replace("https://", "")}</a> (the
         &ldquo;Website&rdquo;). {siteConfig.name} is made by a small team at the
         Apple Developer Academy Bali.
@@ -53,64 +61,107 @@ export default function PrivacyPage() {
 
       <h2 id="app">The App</h2>
 
-      <h3>Camera and microphone</h3>
-      <p>
-        {siteConfig.name} asks for access to your camera and microphone because
-        that is how it works: the camera shows your gangsa so the App can
-        highlight which key to play, and the microphone listens so it can tell
-        which key you struck and when.
-      </p>
-      <p>
-        Both are processed in real time on your iPhone. The App does not record
-        video, does not save audio, and does not send camera or microphone data
-        to us or to anyone else. You can turn either permission off at any time
-        in <strong>Settings &rsaquo; Privacy &amp; Security</strong> on your
-        iPhone, although the App can&rsquo;t guide you without them.
-      </p>
-
-      <h3>Data stored on your device</h3>
-      <p>
-        To work with your particular instrument, the App saves a small amount of
-        setup information locally on your iPhone:
-      </p>
+      <h3>Your account</h3>
+      <p>You can use the App as a guest or sign in.</p>
       <ul>
         <li>
-          <strong>Key alignment</strong>: where each key sits in the camera
-          frame.
+          <strong>As a guest</strong>, you get an account under a random ID, with
+          no name or email needed. What you save is still sent to our server
+          under that ID, but only the device you started on can open it.
         </li>
         <li>
-          <strong>Pitch calibration</strong>: if you use &ldquo;Record key
-          pitches&rdquo;, the measured pitch of each key, stored as numbers. The
-          strikes used to measure them are not kept as recordings.
+          <strong>With Apple</strong> (iPhone and iPad), we receive an ID for
+          your account and the name you choose to share. We don&rsquo;t ask Apple
+          for your email address.
         </li>
         <li>
-          <strong>Preferences</strong>, such as tempo and audio cue settings.
+          <strong>With Google</strong> (Android), we receive an ID for your
+          account, your name, your email address and the address of your
+          profile picture. We never see your password.
         </li>
       </ul>
       <p>
-        This information never leaves your device through the App. It may be
-        included in your own iCloud or computer backups of your iPhone, which
-        are handled by Apple under your Apple account settings. Deleting the
-        App removes it.
+        You can also type a name and pick one of our drawn avatars. We use all of
+        this only to sign you in and to show you your own profile.
       </p>
 
-      <h3>No accounts, analytics or advertising</h3>
+      <h3>What we keep in your account</h3>
+      <ul>
+        <li>
+          <strong>Your gangsa:</strong> its name, its number of bilah, and its
+          photo if you add one. The photo is made smaller first, which also
+          removes any location stored in it.
+        </li>
+        <li>
+          <strong>Bilah sounds:</strong> the short recordings you make of each
+          bilah, if you record them. They can also pick up other sounds in the
+          room.
+        </li>
+        <li>
+          <strong>Your sensor controller:</strong> its ID, name, version and
+          which sensor sits under which bilah.
+        </li>
+        <li>
+          <strong>Kotekan you make</strong>, or add from a link.
+        </li>
+        <li>
+          <strong>Practice history:</strong> what you played, when, for how long,
+          and how well it went.
+        </li>
+      </ul>
       <p>
-        The App has no sign-in, does not contain advertising, does not use
-        third-party analytics or tracking SDKs, and does not track you across
-        other companies&rsquo; apps or websites.
+        This is there so your gangsa and progress are on every device you sign in
+        to. Other players can&rsquo;t see it. The App also keeps a copy on your
+        device, along with settings such as tempo and sound.
       </p>
 
-      <h3>Crash reports from Apple</h3>
+      <h3>Sharing a kotekan</h3>
       <p>
-        If you have chosen in your iPhone settings to share analytics with app
-        developers, Apple may send us anonymous crash reports and usage
-        statistics through App Store Connect. These do not identify you, and
-        you can turn this off in{" "}
-        <strong>Settings &rsaquo; Privacy &amp; Security &rsaquo; Analytics &amp; Improvements</strong>.
+        When you share a kotekan, anyone with the link can see its name,
+        description and notes in the App, and add their own copy. The link does
+        not show who you are or which gangsa you play. If you delete the kotekan,
+        the link stops working, but copies others have already added stay with
+        them.
       </p>
 
-      <h3>TestFlight beta</h3>
+      <h3>Permissions the App asks for</h3>
+      <ul>
+        <li>
+          <strong>Microphone:</strong> to record your bilah when you choose to,
+          and to hear voice commands when you turn them on. Voice commands are
+          understood on your device. That sound is not saved or sent anywhere.
+        </li>
+        <li>
+          <strong>Bluetooth:</strong> to connect to the sensors on your gangsa.
+        </li>
+        <li>
+          <strong>Location, only on Android 11 and older:</strong> those versions
+          require it to find Bluetooth devices. The App never uses or keeps your
+          location.
+        </li>
+      </ul>
+      <p>
+        The App only gets the photo you pick, not the rest of your photos. You can
+        turn permissions off at any time in your device&rsquo;s settings. Without
+        them, only the features that need them stop working.
+      </p>
+
+      <h3>No advertising or tracking</h3>
+      <p>
+        The App does not contain advertising or analytics, and does not track you
+        across other companies&rsquo; apps or websites. On iPhones with Apple
+        Intelligence, the overview after a session is written on your device.
+      </p>
+
+      <h3>Crash reports</h3>
+      <p>
+        If you have chosen in your device&rsquo;s settings to share this with app
+        developers, Apple or Google may send us crash reports and usage
+        statistics. They do not name you, and you can turn this off in your
+        device&rsquo;s settings.
+      </p>
+
+      <h3>Beta versions</h3>
       <p>
         If you install a beta version through Apple&rsquo;s TestFlight, Apple
         shares some information with us as part of that program, such as your
@@ -124,7 +175,16 @@ export default function PrivacyPage() {
         >
           Apple&rsquo;s privacy policy
         </a>
-        , and we use it only to improve the beta.
+        , and we use it only to improve the beta. Google does the same for test
+        versions from Google Play, under{" "}
+        <a
+          href="https://policies.google.com/privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Google&rsquo;s privacy policy
+        </a>
+        .
       </p>
 
       <h2 id="website">The Website</h2>
@@ -141,8 +201,16 @@ export default function PrivacyPage() {
       <p>
         When you use the <Link href="/support">support form</Link> or email us,
         we receive your email address, your message and any optional details
-        you give us, such as your name and iPhone model. We use this only to
+        you give us, such as your name and device model. We use this only to
         answer you and to fix the problem you report.
+      </p>
+
+      <h3>Photobooth</h3>
+      <p>
+        Photos taken in our photobooth stay in the browser of the device they
+        were taken on. If you ask for one by QR code, we upload that photo and
+        its short video to a private page that anyone with the link can open. It
+        closes after one hour, and the files are deleted within about a day.
       </p>
 
       <h3>Technical data</h3>
@@ -157,16 +225,24 @@ export default function PrivacyPage() {
       <h2 id="processors">Who we share data with</h2>
       <p>
         We do not sell or rent personal data, and we do not share it for
-        advertising. Messages from the Website are stored with service
-        providers that work on our behalf:
+        advertising. These service providers store or process it on our behalf,
+        and their servers may be in another country than yours:
       </p>
       <ul>
+        <li>
+          <strong>Supabase</strong>, which runs the server your App account and
+          everything in it is stored on.
+        </li>
+        <li>
+          <strong>Apple and Google</strong>, when you sign in with them.
+        </li>
         <li>
           <strong>Notion</strong>, where feedback notes and support messages are
           stored.
         </li>
         <li>
-          <strong>Our website hosting provider</strong>, which serves the Website.
+          <strong>Vercel</strong>, which serves the Website and holds shared
+          photobooth photos.
         </li>
       </ul>
       <p>
@@ -174,6 +250,13 @@ export default function PrivacyPage() {
       </p>
 
       <h2 id="retention">How long we keep it</h2>
+      <p>
+        What is in your App account stays until you delete it. You can delete a
+        single gangsa or kotekan in the App, or{" "}
+        <Link href="/delete-account">your whole account</Link>. Deleting the App
+        from your device does not delete your account. Deleted data may remain in
+        our provider&rsquo;s backups for a short time.
+      </p>
       <p>
         Support messages are kept for as long as we need them to help you, and
         deleted within 24 months of the conversation ending. Feedback notes stay
@@ -185,26 +268,24 @@ export default function PrivacyPage() {
       <p>
         Depending on where you live, you may have the right to access, correct,
         or delete personal data we hold about you, or to object to how we use
-        it. Because the App does not send us personal data, most requests will
-        concern messages you sent through the Website. To make a request,{" "}
+        it. You can see and change most of it in the App. For anything else,{" "}
         <Link href="/support">contact us</Link> and choose &ldquo;Privacy or data
         request&rdquo;, or email <a href={`mailto:${email}`}>{email}</a>.
       </p>
 
       <h2 id="children">Children</h2>
       <p>
-        The App is suitable for learners of all ages and collects no personal
-        data from anyone. The Website&rsquo;s forms are not directed at
-        children under 13. If you believe a child has sent us personal
-        information, let us know and we will delete it.
+        Learners of all ages can play as a guest, without giving a name or an
+        email address. Signing in and the Website&rsquo;s forms are not meant for
+        children under 13 without a parent&rsquo;s help. If you believe a child
+        has sent us personal information, let us know and we will delete it.
       </p>
 
       <h2 id="changes">Changes to this policy</h2>
       <p>
         If we change how the App or Website handles data, we will update this
-        page and the date at the top. If a change means the App starts
-        collecting data it does not collect today, we will say so in the App
-        before it happens.
+        page and the date at the top. If the App is going to collect a new
+        kind of data, we will say so in the App before it happens.
       </p>
 
       <h2 id="contact">Contact</h2>

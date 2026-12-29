@@ -43,6 +43,7 @@ export const footerGroups = [
     links: [
       { href: "/support", label: "Support" },
       { href: `mailto:${siteConfig.email}`, label: "Contact us" },
+      { href: "/delete-account", label: "Delete your account" },
       { href: "/privacy", label: "Privacy Policy" },
       { href: "/terms", label: "Terms of Use" },
     ],

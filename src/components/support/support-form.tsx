@@ -133,7 +133,7 @@ export function SupportForm({ canSubmit }: { canSubmit: boolean }) {
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="support-device" className={labelClass}>
-            iPhone &amp; iOS version <Optional />
+            Phone or tablet, and its version <Optional />
           </label>
           <input
             id="support-device"
@@ -141,7 +141,7 @@ export function SupportForm({ canSubmit }: { canSubmit: boolean }) {
             type="text"
             maxLength={SUPPORT_DEVICE_MAX}
             autoComplete="off"
-            placeholder="iPhone 15, iOS 18.2…"
+            placeholder="iPhone 15, iOS 26 or Galaxy S24, Android 16…"
             className={fieldClass}
           />
         </div>

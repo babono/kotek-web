@@ -12,19 +12,19 @@ const email = siteConfig.email;
 
 export default function TermsPage() {
   return (
-    <LegalPage eyebrow="Legal" title="Terms of Use" updated="6 October 2026">
+    <LegalPage eyebrow="Legal" title="Terms of Use" updated="29 December 2026">
       <p>
-        These terms apply when you use the {siteConfig.name} iPhone app (the
-        &ldquo;App&rdquo;) and the website at{" "}
+        These terms apply when you use the {siteConfig.name} app for iPhone,
+        iPad and Android (the &ldquo;App&rdquo;) and the website at{" "}
         <a href={siteConfig.url}>{siteConfig.url.replace("https://", "")}</a> (the
         &ldquo;Website&rdquo;). By using either, you agree to them. If you
         don&rsquo;t agree, please don&rsquo;t use the App or the Website.
       </p>
 
-      <h2 id="apple">The App Store</h2>
+      <h2 id="apple">The app stores</h2>
       <p>
-        The App is distributed through Apple&rsquo;s App Store and TestFlight.
-        Your licence to use it is granted under Apple&rsquo;s{" "}
+        On iPhone and iPad, the App is distributed through Apple&rsquo;s App Store
+        and TestFlight. Your licence to use it is granted under Apple&rsquo;s{" "}
         <a
           href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
           target="_blank"
@@ -32,8 +32,9 @@ export default function TermsPage() {
         >
           Licensed Application End User License Agreement
         </a>
-        , and these terms add to it. Apple is not responsible for the App or
-        for providing support for it; please{" "}
+        , and these terms add to it. On Android, the App is distributed through
+        Google Play, whose own terms also apply. Neither Apple nor Google is
+        responsible for the App or for providing support for it; please{" "}
         <Link href="/support">contact us</Link> instead.
       </p>
 
@@ -49,10 +50,10 @@ export default function TermsPage() {
 
       <h2 id="safety">Your setup and safety</h2>
       <p>
-        The App works with your iPhone mounted above your instrument. You are
+        The App works with your phone or tablet set up near your instrument. You are
         responsible for using a stable stand or tripod, securing your device,
         and keeping the space around you clear while you play. We are not
-        responsible for damage to your phone, your instrument or anything else
+        responsible for damage to your device, your instrument or anything else
         caused by a fall, a stray mallet or an unstable mount.
       </p>
 
@@ -98,7 +99,7 @@ export default function TermsPage() {
 
       <h2 id="beta">Beta versions</h2>
       <p>
-        Beta versions shared through TestFlight are unfinished. They may have
+        Beta versions shared through TestFlight or Google Play are unfinished. They may have
         bugs, change without notice, or stop working when the beta ends.
       </p>
 
