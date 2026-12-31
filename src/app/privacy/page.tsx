@@ -16,7 +16,7 @@ export default function PrivacyPage() {
     <LegalPage
       eyebrow="Legal"
       title="Privacy Policy"
-      updated="29 December 2026"
+      updated="31 December 2026"
       summary={
         <>
           <p className="font-semibold text-foreground">The short version</p>
@@ -75,11 +75,15 @@ export default function PrivacyPage() {
           for your email address.
         </li>
         <li>
-          <strong>With Google</strong> (Android), we receive an ID for your
-          account, your name, your email address and the address of your
-          profile picture. We never see your password.
+          <strong>With Google</strong>, we receive an ID for your account, your
+          name, your email address and the address of your profile picture. We
+          never see your password.
         </li>
       </ul>
+      <p>
+        On iPhone and iPad you can link both to the same account. We then
+        receive what is listed above from each.
+      </p>
       <p>
         You can also type a name and pick one of our drawn avatars. We use all of
         this only to sign you in and to show you your own profile.
