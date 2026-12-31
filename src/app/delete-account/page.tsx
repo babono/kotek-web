@@ -17,7 +17,7 @@ export default function DeleteAccountPage() {
     <LegalPage
       eyebrow="Help"
       title="Delete your account"
-      updated="29 December 2026"
+      updated="31 December 2026"
       summary={
         <p>
           You can delete your {siteConfig.name} account in the app, on iPhone,
@@ -34,18 +34,15 @@ export default function DeleteAccountPage() {
           Choose <strong>Account</strong>.
         </li>
         <li>
-          Choose <strong>Delete account</strong> and confirm. If you use Apple to
-          sign in, Apple asks you to confirm too.
+          Choose <strong>Delete account</strong> and confirm. If you sign in
+          with Apple, or have linked it, Apple asks you to confirm too.
         </li>
       </ol>
 
       <h2 id="guest">If you play as a guest</h2>
       <p>
-        On Android, the steps above work for guests too. On iPhone and iPad, sign
-        in first, in <strong>Settings &rsaquo; Account</strong>: your guest data
-        moves into that account, and you can then delete it all. If that Apple
-        account already has a {siteConfig.name} account, the guest data can&rsquo;t
-        move, so delete your gangsa and kotekan in the app first.
+        The steps above work for guests too. On iPhone and iPad, update{" "}
+        {siteConfig.name} to the latest version first.
       </p>
       <p>
         Do this before you remove the app. A guest account has no name or email,
@@ -57,8 +54,8 @@ export default function DeleteAccountPage() {
         Email <a href={`mailto:${email}?subject=Delete%20my%20account`}>{email}</a>{" "}
         from the address you sign in with, or use the{" "}
         <Link href="/support">support form</Link> and choose &ldquo;Privacy or data
-        request&rdquo;. If you sign in with Apple, we don&rsquo;t have your email
-        address, so tell us the name on your profile and the names of your gangsa.
+        request&rdquo;. If you only sign in with Apple, we don&rsquo;t have your
+        email address, so tell us the name on your profile and the names of your gangsa.
         We may ask a question to make sure the account is yours, and we delete it
         within 30 days.
       </p>
